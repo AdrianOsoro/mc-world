@@ -71,7 +71,8 @@ CarNoise::~CarNoise() { mixer_.forget(motor_), mixer_.forget(tyres_); }
 
 void CarNoise::add() {
     if (motor_ == SoundHandle{}) {
-        motor_ = mixer_.keep(motor(3)), tyres_ = mixer_.keep(squeal(5));
+        static const Sound motor_turns = motor(3), tyre_squeals = squeal(5);  // made once: that takes longer than all the rest of a car
+        motor_ = mixer_.keep(motor_turns), tyres_ = mixer_.keep(tyre_squeals);
     }
     cars_.push_back({.motor = mixer_.play(motor_, {.volume = 0, .loops = true, .at = Place{}, .near = 4, .far = 120}), .tyres = mixer_.play(tyres_, {.volume = 0, .loops = true, .at = Place{}, .near = 4, .far = 100})});
 }

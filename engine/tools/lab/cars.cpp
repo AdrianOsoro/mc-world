@@ -101,14 +101,16 @@ Triangles make_course() {
 class Cars final : public Scene {
 public:
     explicit Cars(Host& host) : jobs_(host.jobs()), painter_(host.painter()), bodies_(painter_), looks_(painter_), noises_(host), motors_(host) {
-        const Triangles all = make_course();
+        // Always the same, and it takes most of a second: so it is made once, however often the scene begins anew.
+        static const Triangles all = make_course();
+        static const auto solid = all.ground();
+        static const std::array grounds{make_grain({.stones = 340, .uneven = 0.55F, .gaps = 0.3F, .spots = 0.35F, .seed = 7}), make_grain({.stones = 220, .uneven = 0.3F, .gaps = 0.35F, .spots = 0.12F})};
         for (std::size_t kind = 0; kind < kKinds; ++kind) {
             shapes_[kind] = painter_.keep_shape(all.shape(kind));
         }
-        const std::array grounds{make_grain({.stones = 340, .uneven = 0.55F, .gaps = 0.3F, .spots = 0.35F, .seed = 7}), make_grain({.stones = 220, .uneven = 0.3F, .gaps = 0.35F, .spots = 0.12F})};
         textures_ = painter_.keep_textures(grounds);
         rigid::Setup ground;
-        ground.ground = all.ground();
+        ground.ground = solid;
         world_.add(ground);
         constexpr std::array<Colour, kDriven> kColours{{{36, 84, 160}, {236, 236, 232}, {24, 26, 30}, {214, 160, 30}, {40, 110, 76}}};
         for (std::size_t i = 0; i < kDriven; ++i) {

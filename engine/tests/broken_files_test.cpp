@@ -438,7 +438,8 @@ void test_exchanged(const fs::path& place) {
 }
 
 // Errands ask for memory too, and may not get it. Each request is refused once: the loader says so, and tries again.
-void test_refused_memory(const fs::path& place) {
+// Three runs share the rounds: this is every third, from `first` on. Each needs the one before them all, in which nothing is refused.
+void test_refused_memory(const fs::path& place, std::size_t first) {
     const Folder folder(place / "regions", false);
     const std::size_t whole = corners_when_whole(folder);
     std::size_t named = 0;
@@ -448,8 +449,10 @@ void test_refused_memory(const fs::path& place) {
     for (long refused = 0; refused < 40'000; refused = refused * 5 + 1) {
         rounds.push_back(refused);
     }
-    for (std::size_t round = 0; round < rounds.size(); ++round) {
+    std::size_t played = 0;
+    for (std::size_t round = 0; round < rounds.size(); round += round == 0 ? first : 3) {
         const long refused = rounds[round];
+        played += round == 0 ? 0 : 1;
         CountingPainter painter;
         Errands errands(0);
         replica::RegionFolder world(folder.path, kColours);
@@ -479,8 +482,8 @@ void test_refused_memory(const fs::path& place) {
         CHECK(loader.state().problems.size() <= 1);
         CHECK(painter.corners() == whole);
     }
-    std::println("{} errands ask for memory; {} of {} refusals were told", begins.size(), named, rounds.size() - 1);
-    CHECK(named > 3);
+    std::println("{} errands ask for memory; {} of {} refusals were told, and there are {} in all", begins.size(), named, played, rounds.size() - 1);
+    CHECK(named > 1);
 }
 
 // A mesh that did not get its memory must leave nothing behind for the next one: the mesher keeps what it works with.
@@ -717,7 +720,7 @@ void test_full_painter(const fs::path& place) {
 int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     const std::vector<std::pair<std::string_view, void (*)(const fs::path&)>> parts{
-        {"fuzz", test_fuzz}, {"one_bad_region", test_one_bad_region}, {"taken_away", test_taken_away}, {"changed_region", test_changed_region}, {"colours", test_colours}, {"exchanged", test_exchanged}, {"refused_memory", test_refused_memory}, {"refused_mesh", test_refused_mesh}, {"full_painter", test_full_painter}};
+        {"fuzz", test_fuzz}, {"one_bad_region", test_one_bad_region}, {"taken_away", test_taken_away}, {"changed_region", test_changed_region}, {"colours", test_colours}, {"exchanged", test_exchanged}, {"refused_memory_1", [](const fs::path& place) { test_refused_memory(place, 1); }}, {"refused_memory_2", [](const fs::path& place) { test_refused_memory(place, 2); }}, {"refused_memory_3", [](const fs::path& place) { test_refused_memory(place, 3); }}, {"refused_mesh", test_refused_mesh}, {"full_painter", test_full_painter}};
     const std::vector<std::string_view> wanted(argv + 1, argv + argc);
     if (!wanted.empty() && wanted[0] == "complete") {
         for (const auto& [name, part] : parts) {

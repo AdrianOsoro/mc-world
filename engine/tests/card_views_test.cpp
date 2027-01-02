@@ -17,6 +17,8 @@
 #include "engine/card/card_painter.hpp"
 #include "engine/tests/card_leaks.hpp"
 #include "engine/tests/check.hpp"
+#include "engine/tests/parts.hpp"
+#include "engine/tests/sharing_card.hpp"
 #include "engine/view/eye.hpp"
 #include "engine/view/lamps.hpp"
 #include "engine/view/puff.hpp"
@@ -27,6 +29,7 @@ using namespace engine;
 namespace {
 
 constexpr int kSkipped = 77;  // tells ctest that nothing was tested
+Card* the_card = nullptr;     // for the parts of the test
 constexpr int kMoving = 60, kStill = 80;  // pictures. After 64 that are all the same smoothing comes to rest, and then nothing of it is worked out any more
 constexpr Place kFar{204800, 0, -102400};  // from the middle of the world, where floats would shake
 constexpr ViewId kSecond{7};
@@ -285,6 +288,12 @@ void test_in_turns(Card& card, const Plan& plan) {
     CHECK(unlike[0] < kMoving + kStill - 1 && (plan.second_every > 1 || unlike[1] < kMoving + kStill - 1));  // they have come to rest
 }
 
+void test_other_sizes(Card& card) {
+    Plan sizes{.name = "other sizes"};
+    sizes.looks[1].width = 200, sizes.looks[1].height = 260, sizes.looks[1].share = 0.7;
+    test_in_turns(card, sizes);
+}
+
 // What all views share and what moves on with time: the clouds that fade in, and the six sides of the surroundings. A second view must not make that faster.
 void test_shared_time(Card& card) {
     struct Yard {
@@ -352,10 +361,11 @@ void test_mistakes(Card& card) {
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
     // Mesa 26.3.3 leaves out a wait when it translates the search in mirror.glsl for AMD cards: a few hundred pixels of a mirroring ball then change from run
     // to run, with one painter and one camera as well. This makes it wait everywhere. Other drivers do not know the word.
     setenv("ACO_DEBUG", "force-waitcnt", 1);
+    share_programs = true;
     std::string why;
     const std::unique_ptr<Card> card = Card::open(Desktop::none, why, true);
     if (!card) {
@@ -363,13 +373,11 @@ int main() {
         return kSkipped;
     }
     keep_driver_loaded();
-    test_twins(*card);
-    test_in_turns(*card, {.name = "in turns"});
-    Plan sizes{.name = "other sizes"};
-    sizes.looks[1].width = 200, sizes.looks[1].height = 260, sizes.looks[1].share = 0.7;
-    test_in_turns(*card, sizes);
-    test_in_turns(*card, {.name = "the second in every third frame", .second_every = 3});
-    test_in_turns(*card, {.name = "begun again", .begins_again = 25});
-    test_shared_time(*card);
-    test_mistakes(*card);
+    the_card = card.get();
+    static constexpr std::array<Part, 5> kParts{{{"twins", [] { test_twins(*the_card); }},
+                                                 {"in_turns", [] { test_in_turns(*the_card, {.name = "in turns"}), test_in_turns(*the_card, {.name = "the second in every third frame", .second_every = 3}); }},
+                                                 {"other_sizes", [] { test_other_sizes(*the_card), test_in_turns(*the_card, {.name = "begun again", .begins_again = 25}); }},
+                                                 {"shared_time", [] { test_shared_time(*the_card); }},
+                                                 {"mistakes", [] { test_mistakes(*the_card); }}}};
+    run_parts(kParts, argc, argv);
 }

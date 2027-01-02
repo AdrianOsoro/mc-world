@@ -1,1 +1,2 @@
-engine_test(soft_body_test LINK engine_rigid)
+engine_test(soft_body_test LINK engine_rigid
+  PARTS rows_of_eight stretches bends falls carries steady_force_on_light_net steady_force_on_heavier_net steady_force_on_heavy_net holds_on on_ground threads wrong_plans)

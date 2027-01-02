@@ -1,4 +1,6 @@
 if(NOT TARGET engine_card)
   return()
 endif()
-engine_test(card_views_test ON_CARD)
+engine_test(card_views_test ON_CARD PARTS twins in_turns other_sizes shared_time mistakes)
+include(${CMAKE_CURRENT_LIST_DIR}/shared_programs.cmake)
+engine_share_programs(engine_card_views_test)

@@ -1,11 +1,14 @@
 # Builds the engine alone and runs those of its tests that need neither the map nor a graphics card, in release and in debug
-# with AddressSanitizer and UndefinedBehaviorSanitizer; and with ThreadSanitizer those that work on several threads. Only for pull requests
-# that touch the engine. The job `renderer` compiles what draws. The debug tests are shared out over two machines: one needed 26 to 35 minutes for them all, as fast as it happened to be.
+# with AddressSanitizer and UndefinedBehaviorSanitizer; and with ThreadSanitizer those that work on several threads. For pull requests
+# that touch the engine; on main it is only built. The job `renderer` compiles what draws. The debug tests are shared out over two machines: one needed 26 to 35 minutes for them all, as fast as it happened to be.
 name: Engine
 
+# On main everything is only built, not tested again: a pull request finds what main has compiled (ccache), but never what another pull request has.
+# Only main keeps it: it is 650 MB each time, and GitHub drops the oldest when there are more than 10 GB.
 on:
-  pull_request:
-    paths:
+  push:
+    branches: [main]
+    paths: &paths
       - engine/**
       - THIRD_PARTY.md
       - .clang-tidy
@@ -17,9 +20,16 @@ on:
       - CMakeLists.txt
       - CMakePresets.json
       - .github/workflows/engine.yml
+  pull_request:
+    paths: *paths
 
 permissions:
   contents: read
+
+env:  # for ccache, which keeps what was compiled. It looks at what is in the compiler, not at its date.
+  CCACHE_DIR: /tmp/ccache
+  CCACHE_MAXSIZE: 500M
+  CCACHE_COMPILERCHECK: content
 
 concurrency:
   group: engine-${{ github.ref }}
@@ -27,17 +37,20 @@ concurrency:
 
 jobs:
   test:
-    name: ${{ matrix.name }}
+    name: ${{ matrix.preset }}${{ matrix.preset == 'debug' && format(' {0} of 2', matrix.part) || '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60  # to build with all checks takes more than twenty of them
     strategy:
       fail-fast: false
       matrix:
-        include:  # -I: from which test on, to which, and how many further each time
-          - { name: release, preset: release, target: engine_tests, tests: "-L engine_alone" }
-          - { name: debug 1 of 2, preset: debug, target: engine_tests, tests: "-L engine_alone -I 1,,2" }
-          - { name: debug 2 of 2, preset: debug, target: engine_tests, tests: "-L engine_alone -I 2,,2" }
-          - { name: threads, preset: threads, target: "", tests: "" }  # the preset itself says what is built and run
+        preset: [release, debug, threads]
+        part: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2]' || '[1]') }}  # both build the same, and on main nothing is tested
+        exclude:
+          - { preset: release, part: 2 }
+          - { preset: threads, part: 2 }
+        include:  # -I: from which test on, to which, and how many further each time. The preset `threads` itself says what is built and run
+          - { preset: release, target: engine_tests, tests: "-L engine_alone" }
+          - { preset: debug, target: engine_tests, tests: "-L engine_alone -I" }
     container:
       # GCC 16.2.0 on Debian 13. The runner's own GCC is older than what the engine is written for.
       image: gcc:16.2.0@sha256:e2338072078aed0635b9e06de17d9fe2692adbd6d86515523e9f7cb635dc2e34
@@ -49,12 +62,27 @@ jobs:
           persist-credentials: false
       - name: Fetch CMake, Ninja and zlib
         run: scripts/get-build-tools.sh
+      - name: Take what was compiled before
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/ccache
+          key: compiled-${{ matrix.preset }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: compiled-${{ matrix.preset }}-
       - name: Configure
-        run: cmake --preset ${{ matrix.preset }} -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+        run: cmake --preset ${{ matrix.preset }} -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: cmake --build --preset ${{ matrix.preset }} ${{ matrix.target && format('--target {0}', matrix.target) }}
+      - name: How much was compiled before
+        run: ccache --show-stats
+      - name: Keep it for the next ones
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/ccache
+          key: compiled-${{ matrix.preset }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Test
-        run: ctest --preset ${{ matrix.preset }} ${{ matrix.tests }} --no-tests=error --output-on-failure --parallel "$(nproc)"
+        if: github.event_name == 'pull_request'
+        run: ctest --preset ${{ matrix.preset }} ${{ matrix.tests }}${{ matrix.preset == 'debug' && format(' {0},,2', matrix.part) || '' }} --no-tests=error --output-on-failure --parallel "$(nproc)"
 
   # The window, every shader, the lab and all programs that draw. There is no graphics card here, so nothing is drawn: this only shows that it all compiles.
   renderer:
@@ -69,18 +97,33 @@ jobs:
           persist-credentials: false
       - name: Fetch the compiler, SDL3 and glslc
         run: scripts/get-renderer-tools.sh
+      - name: Take what was compiled before
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/ccache
+          key: compiled-renderer-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: compiled-renderer-
       - name: Configure
         run: |
-          cmake --preset release -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
-          cmake --preset debug -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          cmake --preset release -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --preset debug -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       # engine_lab and engine_card are named because without SDL3 or glslc there are no such targets: then this fails instead of building less.
       - name: Build
         run: cmake --build --preset release --target engine/all engine_lab
       - name: Build what only debug builds have of it
         run: cmake --build --preset debug --target engine_card engine_app engine_panel
+      - name: How much was compiled before
+        run: ccache --show-stats
+      - name: Keep it for the next ones
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/ccache
+          key: compiled-renderer-${{ github.run_id }}-${{ github.run_attempt }}
 
   tidy:
     name: clang-tidy
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 60  # for everything, when its rules change; otherwise a few minutes
     container:

@@ -218,14 +218,18 @@ add_test(NAME engine_story_alone COMMAND ${CMAKE_COMMAND} -DFOLDER=${CMAKE_CURRE
 # The scenes of the lab: each keeps its promise in every step, comes out the same twice and on one thread, and looks as approved.
 if(TARGET engine_lab)
   set(play_scenes -DLAB=$<TARGET_FILE:engine_lab> -DCARD=$<TARGET_FILE:engine_card_test> -DAPPROVED=${CMAKE_CURRENT_SOURCE_DIR}/tests/pictures
-    -DFOLDER=${CMAKE_CURRENT_BINARY_DIR}/lab_scenes -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/lab_scenes.cmake)
-  add_test(NAME engine_lab_scenes COMMAND ${CMAKE_COMMAND} ${play_scenes})
-  add_custom_target(engine_lab_approve COMMAND ${CMAKE_COMMAND} -DAPPROVE=ON ${play_scenes} DEPENDS engine_lab engine_card_test VERBATIM)  # only with ENGINE_APPROVE=yes
-  add_test(NAME engine_lab_approves COMMAND ${CMAKE_COMMAND} -DLAB=$<TARGET_FILE:engine_lab> -DCARD=$<TARGET_FILE:engine_card_test> -DFOLDER=${CMAKE_CURRENT_BINARY_DIR}/lab_approves
-    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/lab_approve.cmake)
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/lab_scenes.cmake)
+  set(scene_tests "")
+  foreach(part 1 2 3 4)
+    add_test(NAME engine_lab_scenes_${part} COMMAND ${CMAKE_COMMAND} -DPART=${part} -DPARTS=4 -DFOLDER=${CMAKE_CURRENT_BINARY_DIR}/lab_scenes_${part} ${play_scenes})
+    add_test(NAME engine_lab_approves_${part} COMMAND ${CMAKE_COMMAND} -DPART=${part} -DPARTS=4 -DLAB=$<TARGET_FILE:engine_lab> -DCARD=$<TARGET_FILE:engine_card_test> -DFOLDER=${CMAKE_CURRENT_BINARY_DIR}/lab_approves_${part}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/lab_approve.cmake)
+    list(APPEND scene_tests engine_lab_scenes_${part} engine_lab_approves_${part})
+  endforeach()
+  add_custom_target(engine_lab_approve COMMAND ${CMAKE_COMMAND} -DAPPROVE=ON -DFOLDER=${CMAKE_CURRENT_BINARY_DIR}/lab_scenes ${play_scenes} DEPENDS engine_lab engine_card_test VERBATIM)  # only with ENGINE_APPROVE=yes
   add_test(NAME engine_lab_model COMMAND ${CMAKE_COMMAND} -DLAB=$<TARGET_FILE:engine_lab> -DCONVERT=$<TARGET_FILE:engine_convert> -DCARD=$<TARGET_FILE:engine_card_test>
     -DFOLDER=${CMAKE_CURRENT_BINARY_DIR}/lab_model -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/lab_model.cmake)
-  set_tests_properties(engine_lab_scenes engine_lab_approves engine_lab_model PROPERTIES SKIP_REGULAR_EXPRESSION "skipped:" FAIL_REGULAR_EXPRESSION "${ENGINE_CHECKS_SPEAK}" ENVIRONMENT "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/tests/leaks.supp")
+  set_tests_properties(${scene_tests} engine_lab_model PROPERTIES SKIP_REGULAR_EXPRESSION "skipped:" FAIL_REGULAR_EXPRESSION "${ENGINE_CHECKS_SPEAK}" ENVIRONMENT "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/tests/leaks.supp")
 endif()
 
 # The viewer, as one runs it, and that it holds nothing of engine/voxel.

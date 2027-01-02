@@ -16,6 +16,7 @@
 #include "engine/rigid/shapes/ground.hpp"
 #include "engine/tests/check.hpp"
 #include "engine/tests/dice.hpp"
+#include "engine/tests/parts.hpp"
 
 using namespace engine;
 using namespace engine::rigid;
@@ -193,43 +194,41 @@ void test_carries() {
 
 // A crate on a net, light or heavy, with a steady force on it or none: once all of it sleeps nobody wakes, and before that the crate does not wake
 // again and again while the net still moves. Another force wakes both.
-void test_steady_force_on_net() {
-    for (const float density : {3.0f, 30.0f, 300.0f}) {
-        for (const float share : {0.0f, 0.3f}) {  // of its weight, downwards
-            World world;
-            SoftPlan plan = cloth({.wide = 2.2f, .high = 2.2f, .across = 20, .down = 20, .weighs = 0.4f, .stiff = 20000, .slants = 0.3f});
-            plan.parts = 32, plan.brakes = 0.1f;
-            SoftBody net(plan, {{0, 1.5, 0}, turn_about({1, 0, 0}, -kHalfPi)});
-            for (std::uint32_t i = 0; i < 21 * 21; ++i) {
-                if (i / 21 == 0 || i / 21 == 20 || i % 21 == 0 || i % 21 == 20) {
-                    net.hold(i);
-                    net.put(i, {(i % 21) / 10.0 - 1, 1.5, (i / 21) / 10.0 - 1});
-                }
+void test_steady_force_on_net(float density) {
+    for (const float share : {0.0f, 0.3f}) {  // of its weight, downwards
+        World world;
+        SoftPlan plan = cloth({.wide = 2.2f, .high = 2.2f, .across = 20, .down = 20, .weighs = 0.4f, .stiff = 20000, .slants = 0.3f});
+        plan.parts = 32, plan.brakes = 0.1f;
+        SoftBody net(plan, {{0, 1.5, 0}, turn_about({1, 0, 0}, -kHalfPi)});
+        for (std::uint32_t i = 0; i < 21 * 21; ++i) {
+            if (i / 21 == 0 || i / 21 == 20 || i % 21 == 0 || i % 21 == 20) {
+                net.hold(i);
+                net.put(i, {(i % 21) / 10.0 - 1, 1.5, (i / 21) / 10.0 - 1});
             }
-            const BodyId crate = put(world, {.half = {0.25f, 0.25f, 0.25f}}, {0.1, 1.8, 0.05}, density);
-            const float weighs = world.mass(crate) * kGravity;
-            int woken = 0;
-            const auto act = [&](int steps, float down) {
-                int awake = 0;
-                for (int i = 0; i < steps; ++i) {
-                    const bool slept = world.asleep(crate);
-                    net.act(world, kStep);
-                    if (down > 0) {
-                        world.carry(crate, {0, -down, 0}, {});
-                    }
-                    world.step(kStep);
-                    woken += slept && !world.asleep(crate) ? 1 : 0;
-                    awake += world.asleep(crate) && net.asleep() ? 0 : 1;
-                }
-                return awake;
-            };
-            const int settles = act(2400, share * weighs);
-            const Place rests = world.where(crate).at;
-            const int later = act(1200, share * weighs);
-            std::println("a crate of {:.2f} kg on a net, pressed on by {} of its weight: it was woken {} times, {} steps until all sleeps, {} of the next 1200 awake", world.mass(crate), share, woken, settles, later);
-            CHECK(world.asleep(crate) && net.asleep() && later == 0 && woken <= 2 && world.where(crate).at == rests);
-            CHECK(act(10, (share + 1) * weighs) == 10);
         }
+        const BodyId crate = put(world, {.half = {0.25f, 0.25f, 0.25f}}, {0.1, 1.8, 0.05}, density);
+        const float weighs = world.mass(crate) * kGravity;
+        int woken = 0;
+        const auto act = [&](int steps, float down) {
+            int awake = 0;
+            for (int i = 0; i < steps; ++i) {
+                const bool slept = world.asleep(crate);
+                net.act(world, kStep);
+                if (down > 0) {
+                    world.carry(crate, {0, -down, 0}, {});
+                }
+                world.step(kStep);
+                woken += slept && !world.asleep(crate) ? 1 : 0;
+                awake += world.asleep(crate) && net.asleep() ? 0 : 1;
+            }
+            return awake;
+        };
+        const int settles = act(2400, share * weighs);
+        const Place rests = world.where(crate).at;
+        const int later = act(1200, share * weighs);
+        std::println("a crate of {:.2f} kg on a net, pressed on by {} of its weight: it was woken {} times, {} steps until all sleeps, {} of the next 1200 awake", world.mass(crate), share, woken, settles, later);
+        CHECK(world.asleep(crate) && net.asleep() && later == 0 && woken <= 2 && world.where(crate).at == rests);
+        CHECK(act(10, (share + 1) * weighs) == 10);
     }
 }
 
@@ -371,16 +370,8 @@ void test_rows_of_eight() {
 
 }  // namespace
 
-int main() {
-    test_rows_of_eight();
-    test_stretches();
-    test_bends();
-    test_falls();
-    test_carries();
-    test_steady_force_on_net();
-    test_holds_on();
-    test_on_ground();
-    test_threads();
-    test_wrong_plans();
+int main(int argc, char** argv) {
+    static constexpr std::array<Part, 12> kParts{{{"rows_of_eight", test_rows_of_eight}, {"stretches", test_stretches}, {"bends", test_bends}, {"falls", test_falls}, {"carries", test_carries}, {"steady_force_on_light_net", [] { test_steady_force_on_net(3.0f); }}, {"steady_force_on_heavier_net", [] { test_steady_force_on_net(30.0f); }}, {"steady_force_on_heavy_net", [] { test_steady_force_on_net(300.0f); }}, {"holds_on", test_holds_on}, {"on_ground", test_on_ground}, {"threads", test_threads}, {"wrong_plans", test_wrong_plans}}};
+    run_parts(kParts, argc, argv);
     std::println("soft_body_test: all good");
 }

@@ -208,7 +208,7 @@ endforeach()
 # Only the card's folder, the panel and their tests know SDL: one plays a keyboard, the others let SDL fail.
 files_in(files ${ROOT}/engine)
 foreach(file ${files})
-  if(NOT file MATCHES "/engine/(card|panel)/|/engine/tests/((window|view_window|panel|card_faults)_test.cpp|refusing_card.hpp)$")
+  if(NOT file MATCHES "/engine/(card|panel)/|/engine/tests/((window|view_window|panel|card_faults)_test.cpp|(refusing_card|shared_programs).hpp)$")
     file(STRINGS ${file} lines REGEX "^[ \t]*#[ \t]*include[ \t]*<SDL")
     if(lines)
       list(APPEND failed "${file} includes SDL")

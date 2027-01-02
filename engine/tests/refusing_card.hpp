@@ -11,6 +11,8 @@
 #include <string_view>
 #include <thread>
 
+#include "engine/tests/shared_programs.hpp"
+
 namespace {
 
 int calls = 0, fail_at = -1;  // which call is refused, counted from 0
@@ -82,6 +84,10 @@ bool refuse_buffer(Uint32 bytes) {
         const Result out = __real_##name arguments;       \
         return refuse(#name) ? static_cast<Result>(0) : out;            \
     }
+// What the card does may have been done before: shared_programs.hpp.
+#define REFUSE_PROGRAM(Program, name, Info)                                                       \
+    extern "C" Program* __wrap_SDL_##name(SDL_GPUDevice* device, const Info* info);                \
+    extern "C" Program* __wrap_SDL_##name(SDL_GPUDevice* device, const Info* info) { return refuse("SDL_" #name) ? nullptr : shared_##name(device, info); }
 
 REFUSE_IF(count > most_samples, bool, SDL_GPUTextureSupportsSampleCount, (SDL_GPUDevice * device, SDL_GPUTextureFormat format, SDL_GPUSampleCount count), (device, format, count))
 REFUSE_IF(!knows_packed && is_packed(format), bool, SDL_GPUTextureSupportsFormat, (SDL_GPUDevice * device, SDL_GPUTextureFormat format, SDL_GPUTextureType type, SDL_GPUTextureUsageFlags usage), (device, format, type, usage))
@@ -96,10 +102,10 @@ REFUSE_BEFORE(SDL_GPURenderPass*, SDL_BeginGPURenderPass,
 REFUSE_BEFORE(SDL_GPUCopyPass*, SDL_BeginGPUCopyPass, (SDL_GPUCommandBuffer * buffer), (buffer))
 REFUSE_BEFORE(SDL_GPUTexture*, SDL_CreateGPUTexture, (SDL_GPUDevice * device, const SDL_GPUTextureCreateInfo* info), (device, info))
 REFUSE_BEFORE(SDL_GPUTransferBuffer*, SDL_CreateGPUTransferBuffer, (SDL_GPUDevice * device, const SDL_GPUTransferBufferCreateInfo* info), (device, info))
-REFUSE_BEFORE(SDL_GPUShader*, SDL_CreateGPUShader, (SDL_GPUDevice * device, const SDL_GPUShaderCreateInfo* info), (device, info))
+REFUSE_PROGRAM(SDL_GPUShader, CreateGPUShader, SDL_GPUShaderCreateInfo)
 REFUSE_BEFORE(SDL_GPUSampler*, SDL_CreateGPUSampler, (SDL_GPUDevice * device, const SDL_GPUSamplerCreateInfo* info), (device, info))
-REFUSE_BEFORE(SDL_GPUGraphicsPipeline*, SDL_CreateGPUGraphicsPipeline, (SDL_GPUDevice * device, const SDL_GPUGraphicsPipelineCreateInfo* info), (device, info))
-REFUSE_BEFORE(SDL_GPUComputePipeline*, SDL_CreateGPUComputePipeline, (SDL_GPUDevice * device, const SDL_GPUComputePipelineCreateInfo* info), (device, info))
+REFUSE_PROGRAM(SDL_GPUGraphicsPipeline, CreateGPUGraphicsPipeline, SDL_GPUGraphicsPipelineCreateInfo)
+REFUSE_PROGRAM(SDL_GPUComputePipeline, CreateGPUComputePipeline, SDL_GPUComputePipelineCreateInfo)
 REFUSE_BEFORE(SDL_GPUComputePass*, SDL_BeginGPUComputePass,
               (SDL_GPUCommandBuffer * buffer, const SDL_GPUStorageTextureReadWriteBinding* textures, Uint32 of_textures, const SDL_GPUStorageBufferReadWriteBinding* buffers, Uint32 of_buffers),
               (buffer, textures, of_textures, buffers, of_buffers))

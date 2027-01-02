@@ -23,6 +23,7 @@
 #include "engine/tests/card_leaks.hpp"
 #include "engine/tests/check.hpp"
 #include "engine/tests/dice.hpp"
+#include "engine/tests/sharing_card.hpp"
 
 using namespace engine;
 
@@ -724,6 +725,7 @@ void test_same_address(Card& card) {
 int main() {
     // As in card_views_test.cpp: without it mirrors change from run to run on AMD cards, whoever draws them.
     setenv("ACO_DEBUG", "force-waitcnt", 1);
+    share_programs = true;
     std::string why;
     const std::unique_ptr<Card> card = Card::open(Desktop::none, why, true);
     if (!card) {

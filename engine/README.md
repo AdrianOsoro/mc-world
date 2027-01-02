@@ -192,7 +192,7 @@ scripts/lab.sh
 builds and starts a program with small worlds that each show one thing the engine can do. It needs no map and no city. On the screen stands
 what to look at and which key does what: a number chooses the scene (1 and then 2 is the twelfth), N or the wheel goes to the next, P stands still, O makes one step, comma and full stop make time go slower and faster, R begins again, Tab shows knobs
 for the sun and for what the scene offers, and with a tick a curve of the last frames and how threads, card and memory are doing (`app/live_numbers`, for any tool with a panel), C takes part where there is something to drive, F1 shows all keys. A new scene is one
-file in `tools/lab`; `scene.hpp` says how. A test (`engine_lab_scenes`) plays each of them three times, once with one thread. In every step it asks
+file in `tools/lab`; `scene.hpp` says how. A test (`engine_lab_scenes_1` to `_4`, side by side) plays each of them three times, once with one thread. In every step it asks
 the scene whether its promise holds, and in the end state and picture have to be the same, and like the picture in
 `tests/pictures` that a person once found right; `ENGINE_APPROVE=yes cmake --build build --target engine_lab_approve` makes these anew, and without the first word it does nothing. Those were made on one computer; another graphics card may need more tolerance.
 
@@ -354,6 +354,8 @@ ctest --preset debug -L engine_alone --parallel 8
 ```
 
 Not tested there: the window and the card, the bridge to the replica, everything outside `engine/`, and races between threads (ThreadSanitizer).
+
+What was compiled is kept for the next run (ccache). After a merge main is built once, without tests, so that new pull requests find it there.
 
 `scripts/tidy.sh` lets clang-tidy look through what a branch changed (`--all`: through everything, about 20 minutes on a laptop). GitHub does it too, for all
 that needs no graphics card. `.clang-tidy` says what it looks for, and why some of its checks are off.

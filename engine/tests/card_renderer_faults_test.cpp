@@ -226,10 +226,10 @@ constexpr int kStep = 7;  // all takes many times as long
 constexpr int kStep = 1;
 #endif
 
-// At every single call of a picture, in a game that goes on: all news turn to and fro between 0 and 1, and come with the picture that is called off. First with
-// views that are there already, then with new ones. Beside it plays another one that is told the same and is never refused anything.
+// At every single call of a picture, in a game that goes on: all news turn to and fro between 0 and 1, and come with the picture that is called off. Either with
+// views that are there already, or with new ones (`anew`). Beside it plays another one that is told the same and is never refused anything.
 // It does not draw what was called off, so afterwards the two have drawn as many pictures, and the next ones have to be the same.
-void test_all(Card& card, bool smooth) {
+void test_all(Card& card, bool smooth, bool anew) {
     Street street(card, smooth, 2), twin(card, smooth, 2);
     const std::array<Street*, 2> both{&street, &twin};
     const auto in_both = [&](const auto& what) { std::ranges::for_each(both, [&](Street* one) { what(*one); }); };
@@ -243,47 +243,45 @@ void test_all(Card& card, bool smooth) {
         one.pictures(0);
     });
     int called_off = 0, wrong = 0, late = 0;
-    for (const bool anew : {false, true}) {
-        if (anew) {  // without an eye, which for as long as the time stands still would keep to what it saw first, see below
-            in_both([](Street& one) { std::ranges::for_each(one.both, [](View& view) { view.exposure.reset(); }); });
+    if (anew) {  // without an eye, which for as long as the time stands still would keep to what it saw first, see below
+        in_both([](Street& one) { std::ranges::for_each(one.both, [](View& view) { view.exposure.reset(); }); });
+    }
+    for (int at = 0, n = 1, in_a_row = 0; in_a_row < 2; at += kStep, n = 1 - n) {  // one of the two may ask for more than the other
+        in_both([&](Street& one) {
+            one.renderer.change(one.texture, Street::image(n));
+            one.renderer.change(one.meshes[2], Street::flag(0.5F * static_cast<float>(n)).corners);
+            if (anew) {
+                begin_anew(one);
+            }
+        });
+        calls = 0, fail_at = at, pictures_taken = 0;
+        const bool refused = throws<std::runtime_error>([&] { street.draw(n); });
+        fail_at = -1;
+        CHECK(refused == (calls > at));
+        in_a_row = refused ? 0 : in_a_row + 1;
+        called_off += refused ? 1 : 0;
+        if (!refused || pictures_taken > 0) {  // the first view has its picture, if only the second one was refused
+            twin.draw(n, refused ? 1 : 2);
         }
-        for (int at = 0, n = 1, in_a_row = 0; in_a_row < 2; at += kStep, n = 1 - n) {  // one of the two may ask for more than the other
-            in_both([&](Street& one) {
-                one.renderer.change(one.texture, Street::image(n));
-                one.renderer.change(one.meshes[2], Street::flag(0.5F * static_cast<float>(n)).corners);
-                if (anew) {
-                    begin_anew(one);
-                }
-            });
-            calls = 0, fail_at = at, pictures_taken = 0;
-            const bool refused = throws<std::runtime_error>([&] { street.draw(n); });
-            fail_at = -1;
-            CHECK(refused == (calls > at));
-            in_a_row = refused ? 0 : in_a_row + 1;
-            called_off += refused ? 1 : 0;
-            if (!refused || pictures_taken > 0) {  // the first view has its picture, if only the second one was refused
-                twin.draw(n, refused ? 1 : 2);
-            }
-            if (refused && smooth) {
-                in_both([&](Street& one) { one.draw(n), begin_anew(one); });  // see pictures()
-            }
-            // Seldom, and only where a refused view was made anew, what has bones is missing in its very first picture and there in all after it. That happens when SDL
-            // has just moved buffers about to fill holes in the card's memory; why is not known yet. So that one is counted, and the others have to be right.
+        if (refused && smooth) {
+            in_both([&](Street& one) { one.draw(n), begin_anew(one); });  // see pictures()
+        }
+        // Seldom, and only where a refused view was made anew, what has bones is missing in its very first picture and there in all after it. That happens when SDL
+        // has just moved buffers about to fill holes in the card's memory; why is not known yet. So that one is counted, and the others have to be right.
+        in_both([&](Street& one) { one.draw(n); });
+        const bool at_once = street.seen() == twin.seen();
+        late += anew && !at_once ? 1 : 0;
+        bool same = at_once || anew;
+        for (int i = 0; i < 2; ++i) {
             in_both([&](Street& one) { one.draw(n); });
-            const bool at_once = street.seen() == twin.seen();
-            late += anew && !at_once ? 1 : 0;
-            bool same = at_once || anew;
-            for (int i = 0; i < 2; ++i) {
-                in_both([&](Street& one) { one.draw(n); });
-                same = street.seen() == twin.seen() && same;
-            }
-            if (!same) {
-                ++wrong;
-                std::println(stderr, "{}, {} views: {} refused, call {}: picture {} is wrong afterwards", smooth ? "smoothed" : "plain", anew ? "new" : "old", last_refused, at, n);
-            }
+            same = street.seen() == twin.seen() && same;
+        }
+        if (!same) {
+            ++wrong;
+            std::println(stderr, "{}, {} views: {} refused, call {}: picture {} is wrong afterwards", smooth ? "smoothed" : "plain", anew ? "new" : "old", last_refused, at, n);
         }
     }
-    std::println("all that there is, {}: {} pictures were called off, {} were wrong afterwards, {} only the first one of a new view", smooth ? "smoothed over time" : "not smoothed", called_off, wrong, late);
+    std::println("all that there is, {}, {} views: {} pictures were called off, {} were wrong afterwards, {} only the first one of a new view", smooth ? "smoothed over time" : "not smoothed", anew ? "new" : "old", called_off, wrong, late);
     CHECK(called_off > 100 / kStep && wrong == 0);
 }
 
@@ -354,6 +352,7 @@ void test_back_to_old_light(Card& card) {
 
 int main(int argc, char** argv) {
     setenv("ACO_DEBUG", "force-waitcnt", 1);  // as in card_views_test.cpp: without it mirrors change from run to run on AMD cards
+    share_programs = true;
     std::string why;
     const std::unique_ptr<Card> card = Card::open(Desktop::none, why, true);
     if (!card) {
@@ -362,6 +361,6 @@ int main(int argc, char** argv) {
     }
     keep_driver_loaded();
     the_card = card.get();
-    static constexpr std::array<Part, 7> kParts{{{"few", [] { test(*the_card); }}, {"all", [] { test_all(*the_card, false); }}, {"all_smoothed", [] { test_all(*the_card, true); }}, {"beginning", [] { test_beginning(*the_card, false); }}, {"beginning_smoothed", [] { test_beginning(*the_card, true); }}, {"first_smoothed", [] { test_first(*the_card); }}, {"old_light", [] { test_back_to_old_light(*the_card); }}}};
+    static constexpr std::array<Part, 9> kParts{{{"few", [] { test(*the_card); }}, {"all", [] { test_all(*the_card, false, false); }}, {"all_new_views", [] { test_all(*the_card, false, true); }}, {"all_smoothed", [] { test_all(*the_card, true, false); }}, {"all_smoothed_new_views", [] { test_all(*the_card, true, true); }}, {"beginning", [] { test_beginning(*the_card, false); }}, {"beginning_smoothed", [] { test_beginning(*the_card, true); }}, {"first_smoothed", [] { test_first(*the_card); }}, {"old_light", [] { test_back_to_old_light(*the_card); }}}};
     run_parts(kParts, argc, argv);
 }

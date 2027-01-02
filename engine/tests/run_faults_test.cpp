@@ -4,6 +4,8 @@
 //
 //   once        one single thing that SDL is asked for is refused, each in a game of its own
 //   for_ever    and everything after it, as when the card is lost
+//
+// After the word comes which quarter of the calls: 1 to 4. ctest runs them side by side.
 #include "engine/app/run.hpp"
 
 #include <unistd.h>
@@ -148,7 +150,9 @@ int play(int refused, bool ever, std::set<std::string>& sentences) {
 
 int main(int argc, char** argv) {
     const std::string_view part = argc > 1 ? argv[1] : "";
-    CHECK(part == "once" || part == "for_ever");
+    CHECK(argc == 3 && (part == "once" || part == "for_ever"));
+    const std::size_t quarter = std::stoul(argv[2]);
+    CHECK(quarter >= 1 && quarter <= 4);
     leave_out_driver_that_takes_keys();
     std::set<std::string> sentences;
     std::string why;
@@ -166,15 +170,20 @@ int main(int argc, char** argv) {
 #else
     constexpr int kEach = 1;
 #endif
+    std::vector<int> refused;
     for (int at = 0; at < all; at += at < 3 ? 1 : kEach) {  // the first ones open the card
-        const int code = play(at, part == "for_ever", sentences);
+        refused.push_back(at);
+    }
+    const std::size_t from = refused.size() * (quarter - 1) / 4, to = refused.size() * quarter / 4;
+    for (std::size_t i = from; i < to; ++i) {
+        const int at = refused[i], code = play(at, part == "for_ever", sentences);
         ++(code == kLeft ? went_on : code == kFailed ? failed : no_card);
     }
     for (const std::string& sentence : sentences) {
         std::println("  {}", sentence);
     }
-    std::println("{} calls of SDL: {} games failed with a sentence, {} had no card, {} went on", all, failed, no_card, went_on);
-    CHECK(all > 60 && failed > all / kEach / 2 && no_card >= 2);
+    std::println("{} calls of SDL, here {} of those from number {} to {}: {} games failed with a sentence, {} had no card, {} went on", all, to - from, refused[from], refused[to - 1], failed, no_card, went_on);
+    CHECK(all > 60 && failed > static_cast<int>(to - from) / 2 && (quarter > 1 || no_card >= 2));
     CHECK(play(-1, false, sentences) == kLeft);  // nothing is left broken
     std::filesystem::remove_all(kFolder);
 }

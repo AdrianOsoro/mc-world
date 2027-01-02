@@ -29,8 +29,8 @@ MIT asks that its text goes along with every copy, so a game made with the engin
 
 ## The tools that build it
 
-GitHub builds with exactly these: the compiler's image by its SHA-256, clang-tidy too, and the rest from Debian's archive as it was on 30 December 2026 (`.github/workflows/engine.yml`, `scripts/get-build-tools.sh`).
-The job `renderer` is the exception. The pinned glslc needs Fedora's C library, so it builds in Fedora 45's image, also named by its SHA-256, with the compiler (GCC 16.2.1), CMake (4.3.0) and Ninja (1.13.2) of Fedora's release, which stay as they are (`scripts/get-renderer-tools.sh`).
+GitHub builds with exactly these: the compiler's image by its SHA-256, clang-tidy and ccache too, and the rest from Debian's archive as it was on 30 December 2026 (`.github/workflows/engine.yml`, `scripts/get-build-tools.sh`).
+The job `renderer` is the exception. The pinned glslc needs Fedora's C library, so it builds in Fedora 45's image, also named by its SHA-256, with the compiler (GCC 16.2.1), CMake (4.3.0), Ninja (1.13.2) and ccache (4.13.6) of Fedora's release, which stay as they are (`scripts/get-renderer-tools.sh`).
 On your own computer newer ones do as well.
 
 | What | On GitHub | Licence |
@@ -38,6 +38,7 @@ On your own computer newer ones do as well.
 | GCC, with its C++ library | 16.2.0 | GPL 3 with the runtime library exception, which leaves programs built with it free |
 | CMake | 3.31.6 | BSD 3-Clause |
 | Ninja | 1.12.1 | Apache 2.0 |
+| [ccache](https://ccache.dev), which keeps what was compiled for the next run | 4.13.6 | GPL 3 |
 | [clang-tidy](https://pypi.org/project/clang-tidy/), which only looks through the code: `scripts/tidy.sh` | 23.1.6 | Apache 2.0 with the LLVM exceptions |
 | zlib, only for the test world's files: `engine/adapter` and `src` | 1.3.1 | Zlib |
 
